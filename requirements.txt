@@ -1,0 +1,6 @@
+selenium 
+fastapi 
+uvicorn 
+pydantic 
+python-dotenv 
+loguru 
