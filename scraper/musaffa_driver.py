@@ -1,35 +1,90 @@
-import subprocess
 import socket
+import subprocess
+import shutil
+from pathlib import Path
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
+from config.settings import (
+    DRIVER_MODE,
+    MUSAFFA_DEBUG_PORT,
+    MUSAFFA_PROFILE_DIR,
+    CHROME_PATH,
+)
+from utils.logger import logger
 
-MUSAFFA_DEBUG_PORT = 9333
-MUSAFFA_PROFILE = r"D:\selenium-musaffa-profile"
 
-def open_musaffa_chrome_if_not_open():
+def _ensure_musaffa_chrome(debug_port: int, profile_dir: Path, chrome_path: str | None) -> None:
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        if s.connect_ex(("127.0.0.1", MUSAFFA_DEBUG_PORT)) == 0:
-            print("Musaffa Chrome allaqachon ochiq → sessiyaga ulaniladi.")
+        if s.connect_ex(("127.0.0.1", debug_port)) == 0:
+            logger.info("Musaffa Chrome remote-debug session detected on port {port}", port=debug_port)
             return
-    except:
+    except Exception:
         pass
 
-    print("Musaffa Chrome yopiq → yangi remote Chrome ishga tushuryapmiz...")
+    logger.info("Starting Musaffa Chrome in remote-debug mode on port {port}", port=debug_port)
 
-    chrome_path = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+    profile_dir.mkdir(parents=True, exist_ok=True)
+
+    candidate = chrome_path
+    if not candidate:
+        # PATH lookups
+        candidate = (
+            shutil.which("google-chrome")
+            or shutil.which("google-chrome-stable")
+            or shutil.which("chromium")
+            or shutil.which("chromium-browser")
+            or shutil.which("chrome")
+            or shutil.which("chrome.exe")
+        )
+    if not candidate:
+        # Platform-specific common locations
+        import platform
+        system = platform.system().lower()
+        possible = []
+        if system == "windows":
+            possible = [
+                r"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+                r"C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+            ]
+        elif system == "darwin":
+            possible = [
+                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            ]
+        else:
+            possible = [
+                "/usr/bin/google-chrome",
+                "/usr/bin/google-chrome-stable",
+                "/usr/bin/chromium",
+                "/snap/bin/chromium",
+            ]
+        for p in possible:
+            if Path(p).exists():
+                candidate = p
+                break
+    if not candidate:
+        raise RuntimeError("Chrome browser executable not found. Set CHROME_PATH in .env or ensure Chrome/Chromium is installed.")
 
     subprocess.Popen([
-        chrome_path,
-        f"--remote-debugging-port={MUSAFFA_DEBUG_PORT}",
-        f"--user-data-dir={MUSAFFA_PROFILE}",
+        candidate,
+        f"--remote-debugging-port={debug_port}",
+        f"--user-data-dir={str(profile_dir)}",
     ])
 
 
 def get_musaffa_driver():
-    open_musaffa_chrome_if_not_open()
+    if DRIVER_MODE == "remote":
+        _ensure_musaffa_chrome(MUSAFFA_DEBUG_PORT, Path(MUSAFFA_PROFILE_DIR), CHROME_PATH)
+        options = Options()
+        options.add_experimental_option("debuggerAddress", f"127.0.0.1:{MUSAFFA_DEBUG_PORT}")
+        logger.info("Connecting to Musaffa remote Chrome at 127.0.0.1:{port}", port=MUSAFFA_DEBUG_PORT)
+        return webdriver.Chrome(options=options)
 
+    # headless fallback
     options = Options()
-    options.add_experimental_option("debuggerAddress", f"127.0.0.1:{MUSAFFA_DEBUG_PORT}")
-
+    options.add_argument("--headless=new")
+    options.add_argument("--disable-gpu")
+    options.add_argument("--no-sandbox")
+    options.add_argument("--disable-dev-shm-usage")
+    logger.info("Starting headless Chrome for Musaffa via Selenium")
     return webdriver.Chrome(options=options)

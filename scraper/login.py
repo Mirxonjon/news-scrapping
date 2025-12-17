@@ -40,17 +40,14 @@ def load_cookies(driver):
 
 
 # -------------------------------------------
-# MODAL YOPISH 
+# MODAL YOPISH (ixtiyoriy yordamchi)
 # -------------------------------------------
 # def close_modal_if_exists(driver, wait):
-    try:
-        modal = driver.find_element(By.CLASS_NAME, "cbsMce")
-        print("Modal topildi → yopamiz...")
-        driver.execute_script("arguments[0].remove();", modal)
-        time.sleep(1)
-        print("Modal o‘chirildi.")
-    except:
-        print("Modal yo‘q → yaxshi.")
+#     try:
+#         modal = driver.find_element(By.CLASS_NAME, "cbsMce")
+#         driver.execute_script("arguments[0].remove();", modal)
+#     except Exception:
+#         pass
 
 
 # -------------------------------------------
